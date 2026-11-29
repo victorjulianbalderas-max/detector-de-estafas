@@ -1,0 +1,18 @@
+# Configuración para publicar en Render (render.com) con el plan gratuito.
+# En Render: New > Blueprint > elige este repositorio. Te pedirá WATSONX_APIKEY.
+services:
+  - type: web
+    name: detector-estafas
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # Un solo proceso para que los límites de uso (limites.py) se compartan
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /
+    envVars:
+      - key: WATSONX_APIKEY        # tu clave de IBM Cloud (se escribe en el panel, no aquí)
+        sync: false
+      - key: LIMITE_POR_MINUTO     # análisis por persona por minuto
+        value: "10"
+      - key: LIMITE_DIARIO_IA      # explicaciones de watsonx al día, entre todos
+        value: "200"

@@ -31,5 +31,5 @@ modelo.fit(X.iloc[entreno], y[entreno])
 
 print(classification_report(y[prueba], modelo.predict(X.iloc[prueba]),
                             target_names=["legítima", "phishing"]))
-joblib.dump(modelo, "modelo.joblib")
+joblib.dump(modelo, "modelo.joblib", compress=3)   # comprimido para poder subirlo a GitHub
 print("Modelo guardado en modelo.joblib")

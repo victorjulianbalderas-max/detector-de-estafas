@@ -1,7 +1,13 @@
+import os
 from flask import Flask, request, jsonify
 from agente import analizar
+from limites import Limites
 
 app = Flask(__name__)
+
+MAX_LONGITUD_URL = 2000
+limites = Limites(por_minuto=int(os.environ.get("LIMITE_POR_MINUTO", 10)),
+                  explicaciones_por_dia=int(os.environ.get("LIMITE_DIARIO_IA", 200)))
 
 PAGINA = """<!DOCTYPE html>
 <html lang="es">
@@ -105,16 +111,30 @@ def inicio():
     return PAGINA
 
 
+def ip_cliente():
+    # Render pone la IP real del visitante en estos encabezados.
+    for h in ("True-Client-IP", "CF-Connecting-IP"):
+        if request.headers.get(h):
+            return request.headers[h].strip()
+    reenviada = request.headers.get("X-Forwarded-For", "")
+    return reenviada.split(",")[0].strip() or request.remote_addr or "?"
+
+
 @app.route("/analizar", methods=["POST"])
 def ruta_analizar():
     datos = request.get_json(silent=True) or {}
     url = str(datos.get("url", "")).strip()
     if not url:
         return jsonify({"error": "Escribe una URL."}), 400
+    if len(url) > MAX_LONGITUD_URL:
+        return jsonify({"error": "La URL es demasiado larga."}), 400
+    if not limites.permitir(ip_cliente()):
+        return jsonify({"error": "Hiciste muchos análisis seguidos. Espera un minuto."}), 429
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     try:
-        prob, veredicto, explicacion, senales = analizar(url)
+        prob, veredicto, explicacion, senales = analizar(
+            url, con_explicacion=limites.usar_explicacion())
     except Exception:
         return jsonify({"error": "No se pudo analizar la URL. Intenta de nuevo."}), 500
     return jsonify({"probabilidad": round(prob * 100),
@@ -124,4 +144,5 @@ def ruta_analizar():
 
 
 if __name__ == "__main__":
-    app.run(debug=False)
+    # Solo para probar en tu compu. En Render se usa gunicorn (ver render.yaml).
+    app.run(debug=False, port=int(os.environ.get("PORT", 5000)))
