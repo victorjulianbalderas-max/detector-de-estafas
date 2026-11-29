@@ -1,9 +1,26 @@
+import math
 import re
-import tldextract
+from collections import Counter
 from urllib.parse import urlparse
+
+import tldextract
 
 PALABRAS_SOSPECHOSAS = ["login", "verify", "secure", "account", "update",
                         "banco", "premio", "gratis", "bloqueada", "urgente"]
+
+# Terminaciones baratas que se usan mucho en campañas de phishing
+TLD_SOSPECHOSOS = {"xyz", "top", "club", "online", "site", "icu", "buzz", "tk", "ml",
+                   "ga", "cf", "gq", "work", "live", "click", "link", "rest", "fit",
+                   "cyou", "monster", "sbs", "cfd", "shop", "store", "vip", "loan"}
+
+
+def entropia(texto):
+    """Entropía de Shannon: qué tan 'aleatorio' se ve un texto (k8x2qz.top da alto)."""
+    if not texto:
+        return 0.0
+    total = len(texto)
+    return -sum(n / total * math.log2(n / total) for n in Counter(texto).values())
+
 
 def extraer_caracteristicas(url):
     # Quitamos el "www." para que el modelo no use ese atajo
@@ -11,7 +28,8 @@ def extraer_caracteristicas(url):
 
     parsed = urlparse(url)
     ext = tldextract.extract(url)
-    dominio = parsed.netloc
+    dominio = parsed.hostname or ""   # sin puerto ni usuario
+    ultimo_tld = ext.suffix.rsplit(".", 1)[-1].lower() if ext.suffix else ""
 
     return {
         "longitud_url": len(url),
@@ -22,7 +40,24 @@ def extraer_caracteristicas(url):
         "tiene_arroba": int("@" in url),
         "num_puntos": url.count("."),
         "palabras_sospechosas": sum(p in url.lower() for p in PALABRAS_SOSPECHOSAS),
+        "entropia_dominio": round(entropia(ext.domain.lower()), 4),
+        "tld_sospechoso": int(ultimo_tld in TLD_SOSPECHOSOS),
+        "num_digitos": sum(c.isdigit() for c in url),
+        "profundidad_ruta": len([p for p in parsed.path.split("/") if p]),
     }
+
+
+def cargar_modelo(ruta="modelo.joblib"):
+    """Carga el modelo y avisa si se entrenó con otras características."""
+    import joblib
+    modelo = joblib.load(ruta)
+    esperadas = list(extraer_caracteristicas("http://ejemplo.com"))
+    entrenadas = list(getattr(modelo, "feature_names_in_", []))
+    if entrenadas != esperadas:
+        raise SystemExit(f"{ruta} se entrenó con otras características. "
+                         "Vuelve a entrenarlo con: python entrenar.py")
+    return modelo
+
 
 if __name__ == "__main__":
     for u in ["https://www.google.com",

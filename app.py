@@ -26,6 +26,8 @@ PAGINA = """<!DOCTYPE html>
   .veredicto { font-size: 22px; font-weight: bold; margin: 0 0 8px 0; }
   .verde { color: #4ade80; } .amarillo { color: #facc15; } .rojo { color: #f87171; }
   #explicacion { line-height: 1.5; white-space: pre-wrap; }
+  #senales { padding-left: 20px; line-height: 1.5; }
+  #senales li.alta { color: #f87171; } #senales li.media { color: #facc15; }
   small { color: #94a3b8; }
 </style>
 </head>
@@ -38,6 +40,7 @@ PAGINA = """<!DOCTYPE html>
   <div id="resultado">
     <p id="veredicto" class="veredicto"></p>
     <p id="prob"></p>
+    <ul id="senales"></ul>
     <p id="explicacion"></p>
   </div>
   <p><small>Proyecto del curso de IA agéntica de IBM. Es una ayuda, no una garantía.</small></p>
@@ -58,6 +61,8 @@ async function enviar() {
     });
     const d = await r.json();
     const v = document.getElementById("veredicto");
+    const lista = document.getElementById("senales");
+    lista.innerHTML = "";
     caja.style.display = "block";
     if (d.error) {
       v.className = "veredicto rojo";
@@ -72,6 +77,12 @@ async function enviar() {
       v.textContent = d.veredicto;
       document.getElementById("prob").textContent =
         "Probabilidad de phishing: " + d.probabilidad + "%";
+      for (const s of (d.senales || [])) {
+        const li = document.createElement("li");
+        li.className = s.gravedad;
+        li.textContent = s.mensaje;
+        lista.appendChild(li);
+      }
       document.getElementById("explicacion").textContent = d.explicacion;
     }
   } catch (e) {
@@ -103,12 +114,13 @@ def ruta_analizar():
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     try:
-        prob, veredicto, explicacion = analizar(url)
+        prob, veredicto, explicacion, senales = analizar(url)
     except Exception:
         return jsonify({"error": "No se pudo analizar la URL. Intenta de nuevo."}), 500
     return jsonify({"probabilidad": round(prob * 100),
                     "veredicto": veredicto,
-                    "explicacion": explicacion})
+                    "explicacion": explicacion,
+                    "senales": senales})
 
 
 if __name__ == "__main__":
