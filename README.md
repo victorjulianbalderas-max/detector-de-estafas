@@ -1,6 +1,6 @@
 # Detector de estafas web (IA agéntica)
 
-Proyecto del curso de IA agéntica de IBM SkillUp. Recibe una URL, la analiza sin abrir la página y dice si parece phishing o estafa. Al final, watsonx.ai explica el resultado en español con palabras sencillas.
+Proyecto del curso de IA agéntica de IBM SkillsBuild. Recibe una URL, la analiza sin abrir la página y dice si parece phishing o estafa. Al final, watsonx.ai explica el resultado en español con palabras sencillas.
 
 ## Cómo funciona
 
