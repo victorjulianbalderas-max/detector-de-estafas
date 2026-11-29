@@ -5,33 +5,38 @@ from caracteristicas import entropia, extraer_caracteristicas
 
 def test_devuelve_todas_las_caracteristicas():
     c = extraer_caracteristicas("https://www.google.com")
-    assert list(c) == ["longitud_url", "usa_https", "usa_ip", "num_guiones",
-                       "num_subdominios", "tiene_arroba", "num_puntos",
-                       "palabras_sospechosas", "entropia_dominio", "tld_sospechoso",
-                       "num_digitos", "profundidad_ruta"]
+    assert list(c) == ["usa_ip", "longitud_nombre", "num_guiones", "num_digitos",
+                       "proporcion_vocales", "entropia_nombre", "tld_sospechoso",
+                       "longitud_tld", "palabras_sospechosas"]
 
 
-def test_quita_www():
-    con = extraer_caracteristicas("https://www.google.com")
-    sin = extraer_caracteristicas("https://google.com")
-    assert con == sin
+@pytest.mark.parametrize("otra", [
+    "https://google.com",
+    "http://www.google.com",                    # sin https
+    "google.com",                               # sin esquema
+    "https://www.google.com/search?q=hola",     # con ruta y query
+    "https://mail.google.com",                  # con subdominio
+    "https://www.google.com:443/",              # con puerto
+])
+def test_solo_importa_el_dominio_registrado(otra):
+    # El dataset no tiene legítimas con ruta, subdominio ni http:
+    # esas partes no deben cambiar lo que ve el modelo.
+    assert extraer_caracteristicas(otra) == extraer_caracteristicas("https://www.google.com")
 
 
-def test_https_e_ip():
+def test_ip():
     c = extraer_caracteristicas("http://192.168.1.5/login")
-    assert c["usa_https"] == 0
     assert c["usa_ip"] == 1
-    assert extraer_caracteristicas("https://ejemplo.com")["usa_https"] == 1
-
-
-def test_ip_con_puerto():
     assert extraer_caracteristicas("http://10.0.0.1:8080/x")["usa_ip"] == 1
+    assert extraer_caracteristicas("https://ejemplo.com")["usa_ip"] == 0
 
 
-def test_palabras_sospechosas():
+def test_nombre_del_dominio():
     c = extraer_caracteristicas("http://banco-seguro-premio-gratis.xyz/update")
-    assert c["palabras_sospechosas"] == 4   # banco, premio, gratis, update
+    assert c["longitud_nombre"] == len("banco-seguro-premio-gratis")
     assert c["num_guiones"] == 3
+    assert c["palabras_sospechosas"] == 3        # banco, premio, gratis (update está en la ruta)
+    assert c["tld_sospechoso"] == 1
 
 
 @pytest.mark.parametrize("url, esperado", [
@@ -44,16 +49,20 @@ def test_tld_sospechoso(url, esperado):
     assert extraer_caracteristicas(url)["tld_sospechoso"] == esperado
 
 
-def test_digitos_y_profundidad():
-    c = extraer_caracteristicas("http://ejemplo.com/a/b/c123/")
+def test_longitud_tld():
+    assert extraer_caracteristicas("https://unam.mx")["longitud_tld"] == 2
+    assert extraer_caracteristicas("https://bbva.com.mx")["longitud_tld"] == 6
+
+
+def test_digitos_y_vocales():
+    c = extraer_caracteristicas("http://k8x2qz9w.top")
     assert c["num_digitos"] == 3
-    assert c["profundidad_ruta"] == 3
-    assert extraer_caracteristicas("http://ejemplo.com")["profundidad_ruta"] == 0
+    assert c["proporcion_vocales"] == 0
+    assert extraer_caracteristicas("http://aeiou.com")["proporcion_vocales"] == 1
 
 
 def test_entropia():
     assert entropia("") == 0
     assert entropia("aaaa") == 0
     assert entropia("ab") == pytest.approx(1.0)
-    # un dominio aleatorio tiene más entropía que una palabra normal
     assert entropia("x7k2qz9w") > entropia("google")

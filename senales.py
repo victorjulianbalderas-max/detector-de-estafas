@@ -35,6 +35,19 @@ HOMOGLIFOS = {
 SUSTITUCIONES = [("rn", "m"), ("vv", "w"), ("0", "o"), ("1", "l"), ("3", "e"),
                  ("4", "a"), ("5", "s"), ("7", "t"), ("@", "a"), ("$", "s")]
 
+# Servicios donde cualquiera crea un sitio gratis en un subdominio.
+# Son legítimos, pero muy usados para alojar páginas de phishing.
+HOSTING_GRATUITO = {"firebaseapp.com", "web.app", "godaddysites.com", "weebly.com",
+                    "wixsite.com", "000webhostapp.com", "github.io", "vercel.app",
+                    "netlify.app", "pages.dev", "blogspot.com",
+                    "glitch.me", "herokuapp.com", "ipfs.io", "infura-ipfs.io",
+                    "cloudflare-ipfs.com", "ngrok.io", "ngrok-free.app", "replit.app",
+                    "webflow.io", "square.site", "mystrikingly.com", "framer.app"}
+
+PALABRAS_RUTA = ["login", "signin", "verify", "verificar", "secure", "account", "cuenta",
+                 "update", "actualizar", "password", "contrasena", "banco", "premio",
+                 "gratis", "bloqueada", "urgente", "wallet", "confirm", "confirmar"]
+
 DIAS_DOMINIO_NUEVO = 30
 DIAS_DOMINIO_RECIENTE = 180
 
@@ -165,6 +178,65 @@ def detectar_acortador(url):
     return None
 
 
+def _partes(url):
+    url = url.strip()
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", url, flags=re.IGNORECASE):
+        url = "http://" + url
+    return urlparse(url)
+
+
+def detectar_arroba(url):
+    """http://bbva.mx@evil.xyz lleva a evil.xyz: lo de antes de la @ se ignora."""
+    p = _partes(url)
+    if "@" in p.netloc:
+        return {"codigo": "arroba", "gravedad": "alta",
+                "mensaje": f"La dirección tiene una '@': el navegador ignora lo que va antes "
+                           f"y en realidad te lleva a {p.hostname}."}
+    return None
+
+
+def detectar_ip(url):
+    host = _partes(url).hostname or ""
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host) or ":" in host:
+        return {"codigo": "ip", "gravedad": "media",
+                "mensaje": "La dirección usa números (una IP) en lugar de un nombre de "
+                           "dominio. Los sitios serios casi nunca hacen eso."}
+    return None
+
+
+def detectar_hosting_gratuito(url):
+    host = _host(url)
+    for servicio in HOSTING_GRATUITO:
+        if host.endswith("." + servicio):
+            return {"codigo": "hosting_gratuito", "gravedad": "media",
+                    "mensaje": f"La página está alojada en {servicio}, donde cualquiera puede "
+                               "crear un sitio gratis. Muchas estafas se esconden ahí."}
+    return None
+
+
+def detectar_muchos_subdominios(url):
+    sub = tldextract.extract(_host(url)).subdomain
+    partes = [s for s in sub.split(".") if s and s != "www"]
+    if len(partes) >= 3:
+        return {"codigo": "muchos_subdominios", "gravedad": "media",
+                "mensaje": f"La dirección tiene {len(partes)} subdominios encadenados; se usa "
+                           "para que una URL larga parezca de otro sitio."}
+    return None
+
+
+def detectar_palabras_ruta(url):
+    """Palabras de 'gancho' en la ruta o en los subdominios (no en el dominio)."""
+    p = _partes(url)
+    sub = tldextract.extract(_host(url)).subdomain
+    texto = f"{sub} {p.path} {p.query}".lower()
+    encontradas = [w for w in PALABRAS_RUTA if w in texto]
+    if len(encontradas) >= 2:
+        return {"codigo": "palabras_gancho", "gravedad": "media",
+                "mensaje": "La dirección incluye varias palabras típicas de estafa "
+                           f"({', '.join(encontradas[:4])})."}
+    return None
+
+
 def _fecha_creacion(dominio, timeout):
     import whois  # paquete python-whois
     datos = whois.whois(dominio, quiet=True, timeout=timeout)
@@ -208,9 +280,14 @@ def detectar_dominio_nuevo(dias):
 def revisar(url, usar_whois=True, consultar_whois=None):
     """Corre todas las reglas y devuelve (confiable, lista_de_señales, dias)."""
     confiable = es_confiable(url)
-    senales = [s for s in (detectar_imitacion(url),
+    senales = [s for s in (detectar_arroba(url),
+                           detectar_imitacion(url),
                            detectar_punycode(url),
-                           detectar_acortador(url)) if s]
+                           detectar_acortador(url),
+                           detectar_ip(url),
+                           detectar_hosting_gratuito(url),
+                           detectar_muchos_subdominios(url),
+                           detectar_palabras_ruta(url)) if s]
     dias = None
     if usar_whois and not confiable:
         dias = edad_dominio_dias(url, consultar=consultar_whois)

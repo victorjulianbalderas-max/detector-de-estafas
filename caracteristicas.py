@@ -1,3 +1,12 @@
+"""Características que usa el modelo de ML.
+
+Solo se mira el DOMINIO REGISTRADO (por ejemplo "unam" + "mx" en
+https://www.unam.mx/noticias). En el dataset PhiUSIIL todas las URLs
+legítimas son páginas de inicio "https://www.<dominio>": ninguna trae ruta,
+subdominio ni http. Si el modelo viera esas partes aprendería que "tener
+ruta" o "no usar https" significa estafa. Esas partes se revisan con reglas
+en senales.py.
+"""
 import math
 import re
 from collections import Counter
@@ -13,37 +22,43 @@ TLD_SOSPECHOSOS = {"xyz", "top", "club", "online", "site", "icu", "buzz", "tk", 
                    "ga", "cf", "gq", "work", "live", "click", "link", "rest", "fit",
                    "cyou", "monster", "sbs", "cfd", "shop", "store", "vip", "loan"}
 
+VOCALES = set("aeiou")
+
 
 def entropia(texto):
-    """Entropía de Shannon: qué tan 'aleatorio' se ve un texto (k8x2qz.top da alto)."""
+    """Entropía de Shannon: qué tan 'aleatorio' se ve un texto (k8x2qz da alto)."""
     if not texto:
         return 0.0
     total = len(texto)
     return -sum(n / total * math.log2(n / total) for n in Counter(texto).values())
 
 
-def extraer_caracteristicas(url):
-    # Quitamos el "www." para que el modelo no use ese atajo
-    url = re.sub(r"^(https?://)www\.", r"\1", url.strip(), flags=re.IGNORECASE)
+def _host(url):
+    url = url.strip()
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", url, flags=re.IGNORECASE):
+        url = "http://" + url
+    return (urlparse(url).hostname or "").lower()
 
-    parsed = urlparse(url)
-    ext = tldextract.extract(url)
-    dominio = parsed.hostname or ""   # sin puerto ni usuario
-    ultimo_tld = ext.suffix.rsplit(".", 1)[-1].lower() if ext.suffix else ""
+
+def extraer_caracteristicas(url):
+    host = _host(url)
+    es_ip = bool(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host))
+    ext = tldextract.extract(host)
+    nombre = host if es_ip else ext.domain        # "unam", "g00gle-login"
+    tld = ext.suffix.rsplit(".", 1)[-1] if ext.suffix else ""
+    letras = [c for c in nombre if c.isalpha()]
 
     return {
-        "longitud_url": len(url),
-        "usa_https": int(parsed.scheme == "https"),
-        "usa_ip": int(bool(re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", dominio))),
-        "num_guiones": dominio.count("-"),
-        "num_subdominios": len(ext.subdomain.split(".")) if ext.subdomain else 0,
-        "tiene_arroba": int("@" in url),
-        "num_puntos": url.count("."),
-        "palabras_sospechosas": sum(p in url.lower() for p in PALABRAS_SOSPECHOSAS),
-        "entropia_dominio": round(entropia(ext.domain.lower()), 4),
-        "tld_sospechoso": int(ultimo_tld in TLD_SOSPECHOSOS),
-        "num_digitos": sum(c.isdigit() for c in url),
-        "profundidad_ruta": len([p for p in parsed.path.split("/") if p]),
+        "usa_ip": int(es_ip),
+        "longitud_nombre": len(nombre),
+        "num_guiones": nombre.count("-"),
+        "num_digitos": sum(c.isdigit() for c in nombre),
+        "proporcion_vocales": round(sum(c in VOCALES for c in letras) / len(letras), 4)
+                              if letras else 0.0,
+        "entropia_nombre": round(entropia(nombre), 4),
+        "tld_sospechoso": int(tld in TLD_SOSPECHOSOS),
+        "longitud_tld": len(ext.suffix),
+        "palabras_sospechosas": sum(p in nombre for p in PALABRAS_SOSPECHOSAS),
     }
 
 

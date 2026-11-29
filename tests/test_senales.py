@@ -2,9 +2,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from senales import (decidir_veredicto, detectar_acortador, detectar_dominio_nuevo,
-                     detectar_imitacion, detectar_punycode, distancia,
-                     edad_dominio_dias, es_confiable, esqueleto, revisar)
+from senales import (decidir_veredicto, detectar_acortador, detectar_arroba,
+                     detectar_dominio_nuevo, detectar_hosting_gratuito, detectar_imitacion,
+                     detectar_ip, detectar_muchos_subdominios, detectar_palabras_ruta,
+                     detectar_punycode, distancia, edad_dominio_dias, es_confiable,
+                     esqueleto, revisar)
 
 
 # ---------- utilidades ----------
@@ -109,6 +111,50 @@ def test_acortadores(url):
 
 def test_no_acortador():
     assert detectar_acortador("https://bitly-blog.com") is None
+
+
+# ---------- reglas sobre ruta, subdominios, @ e IP ----------
+
+def test_arroba():
+    s = detectar_arroba("http://bbva.mx@evil.xyz/login")
+    assert s["gravedad"] == "alta"
+    assert "evil.xyz" in s["mensaje"]
+    assert detectar_arroba("https://ejemplo.com/correo@x.com") is None   # @ en la ruta
+
+
+def test_ip_regla():
+    assert detectar_ip("http://192.168.1.5/x")["codigo"] == "ip"
+    assert detectar_ip("http://[2001:db8::1]/x")["codigo"] == "ip"
+    assert detectar_ip("https://ejemplo.com") is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://metamask-usa-walet.godaddysites.com/",
+    "https://caseid1008934573489.firebaseapp.com/",
+    "https://x.infura-ipfs.io/ipfs/abc",
+])
+def test_hosting_gratuito(url):
+    assert detectar_hosting_gratuito(url)["codigo"] == "hosting_gratuito"
+
+
+def test_hosting_gratuito_pagina_principal_no_cuenta():
+    assert detectar_hosting_gratuito("https://firebaseapp.com") is None
+    assert detectar_hosting_gratuito("https://www.unam.mx") is None
+
+
+def test_muchos_subdominios():
+    assert detectar_muchos_subdominios("http://a.b.c.ejemplo.com")["codigo"] == "muchos_subdominios"
+    assert detectar_muchos_subdominios("https://www.docs.python.org") is None
+    assert detectar_muchos_subdominios("https://es.wikipedia.org") is None
+
+
+def test_palabras_gancho():
+    s = detectar_palabras_ruta("http://ejemplo.com/cuenta/verificar?login=1")
+    assert s["codigo"] == "palabras_gancho"
+    # una sola palabra no basta (github.com/login, tienda.com/cuenta)
+    assert detectar_palabras_ruta("https://tienda.com/cuenta") is None
+    # en el nombre del dominio no cuenta: eso lo ve el modelo
+    assert detectar_palabras_ruta("http://login-verify.com/") is None
 
 
 # ---------- WHOIS (sin red: se simula la consulta) ----------
