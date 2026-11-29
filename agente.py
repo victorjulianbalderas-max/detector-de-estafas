@@ -69,12 +69,14 @@ Características detectadas: {json.dumps(caracteristicas, ensure_ascii=False)}
 
 Explica en español, en máximo 4 frases cortas, por qué se llegó a ese veredicto y qué debería hacer el usuario.
 Si hay señales de alerta, menciónalas primero porque pesan más que la probabilidad.
-Un dominio con varios años de antigüedad es una buena señal, no una preocupación.
+Si el dominio tiene varios años, eso cuenta a favor; si es reciente, cuenta en contra.
+En tu respuesta no escribas las marcas <url> ni </url>.
 Usa solo los datos de arriba. No menciones la reputación del dominio, el contenido de la página ni nada que no aparezca en los datos. Una URL corta no es una señal de peligro por sí sola. Aclara que el análisis se basó en la dirección y, si se conoce, en la fecha de registro del dominio."""
 
     respuesta = _obtener_llm().chat(messages=[{"role": "user", "content": prompt}],
                                     params={"max_tokens": 300})
-    return respuesta["choices"][0]["message"]["content"]
+    texto = respuesta["choices"][0]["message"]["content"]
+    return texto.replace("<url>", "").replace("</url>", "").strip()
 
 
 def analizar(url, con_explicacion=True):
